@@ -1,0 +1,83 @@
+# Omega-Continuity: Consumer SSD-Backed 35B MoE + 128K Neural KV Continuity on 4 GB VRAM
+
+**Running a 35B-A3B hybrid sparse-attention MoE model (`128K` context), persistent working KV memory, offline CPU vision/speech, and zero-crash multi-model switching on a 4 GB RTX 3050 Ti laptop (`16 GB` system RAM).**
+
+> **Hardware Reality Check:** Everything reported here was measured directly on an everyday consumer laptop (**Intel i5-11400H, 16 GB DDR4 RAM, NVIDIA RTX 3050 Ti 4 GB VRAM, Intel 670p QLC NVMe SSD ~630 MiB/s sequential read ceiling**). Zero data-center hardware, zero H100/DOCA GPUDirect RDMA, zero cloud APIs.
+
+---
+
+## What Actually Broke (And Why Standard Inference Fails at 4 GB)
+
+If you try to run a 35B-class sparse MoE model with long context (`64K–128K`) and local multimodal companions on a `4 GB VRAM / 16 GB RAM` machine using off-the-shelf defaults, four physical bottlenecks hit in order:
+
+1. **VRAM Allocation Spills (`-c 65536` / `128K`):** Even when 3 out of 4 layers are fixed-state recurrent layers (e.g., Gated DeltaNet 3:1 hybrid attention), full-precision or dense KV + staging buffers overflow a 4 GB card and spill into host RAM over PCIe, collapsing decode speeds.
+2. **SSD Bandwidth Walls & OS Paging Collapse:** Streaming `13.6 GiB` of 3-bit experts off a ~630 MiB/s QLC SSD hits a hard physical wall (~11–14 tok/s). Meanwhile, over-sizing a host L2 RAM expert cache (`4–6 GiB`) alongside a `128K` cold KV buffer (`~2 GiB`) pushes free Windows physical RAM below `350 MB` and triggers Windows memory compression stalls (`18.7 -> 4.2 tok/s` decay).
+3. **Neural Amnesia Across Evictions & Restarts:**
+   - Standard `seq_rm(0, p)` window shifting discards contextualized Keys/Values forever and breaks hybrid recurrent state continuity.
+   - Standard prefix-trimming wrappers invalidate the server Longest Common Prefix (`LCP`), triggering full cache resets.
+   - Restoring a serialized slot without invalidating a staged GPU Hot-KV Bank serves stale GPU rows.
+4. **Companion Multimodal OOMs Under Standby Cache:** Launching a 2B vision/audio model on CPU (`llama-mtmd-cli` / `llama-tts`) with default weight repacking allocates **`2.13–3.68 GB` of private heap RAM**, tripping low-RAM guards when the primary brain holds 10 GB RSS—even when `11.8 GB` of virtual commit headroom is open.
+
+---
+
+## Core Engineering Components in This Release
+
+### 1. Consumer MFlashKV (Fixed GPU Hot-KV Bank + Host Cold KV + Direct-I/O Experts)
+- **Fixed `65 MiB` GPU Hot-KV Bank** (`8,192` active slots across the sparse-attention layers) backed by a paged Host Cold KV pool and quantized indexer (`Q8_0` / pre-norm `k_raw`).
+- **Measured on `4 GB` RTX 3050 Ti (`UD-IQ2_XXS`):**
+  - `128K` context (`21K` filled, `MTP-3`): **`33.57 tok/s`** warm decode (`88.65 tok/s` prefill), **`3,904.0 MiB`** peak VRAM, needle + math PASS.
+  - `128K` deep stress (`93,061` active tokens — **`11.3×` larger than the GPU bank**, needle at Section `300/1800`, `L2=3072 MiB`, no MTP): **`21.12–21.38 tok/s`** sustained across multi-turn pressure, **`3,320.0 MiB`** peak VRAM (`needle_ok`, `code_ok`, `json_ok`, `no_loop` PASS).
+  - `Q4_0` `128K` (`-ctk q4_0 -ctv q4_0`) with Temporal Void Box compensation: **`2,950–2,971 MiB` peak VRAM (`< 3.0 GB`)**, passing needle recall in both `voidbox=0` and `voidbox=1` modes.
+
+### 2. Two-Layer Neural KV Continuity (`src/01_portable_kv_continuity.hpp`, `02_portable_kv_continuity_ops.cpp`, `03_portable_slot_persistence.py`)
+- **Layer A — Atomic Slot Persistence + Append-Only LCP Budget:**
+  - Pre-stop atomic save (`*.slot.tmp` -> `*.slot` with disk budget eviction), boot-time restore (`127.2 ms` for `52` tokens; `215 MB` live switch survival), dynamic context-scaled history budget (`70–75%` of `n_ctx`), and **`mflash_invalidate_all()`** on restore.
+  - Verified live `Agent A -> Agent B -> Agent A` single-GPU handoff retaining `cache_n=60` warm tokens at `24.88 tok/s`.
+- **Layer B — Intra-Engine Eviction Capture & Delta-RoPE + Hadamard Reload:**
+  - **Speculative Rollback Filter:** Ignores draft-decoding rejections below `min_evict_cells` (`32`).
+  - **Surprise + Hit-Count Compaction (`kpool`-aligned):** Ranks evicted cells using GPU Hot-KV selection counters (`hit_cnt`), Layer-0 K energy, edge boundary anchors, and **Shannon/Vopson surprise weighting ($1/\sqrt{\text{freq}}$)**.
+  - **Exact Reload Mathematics:**
+    1. Safely copies host or device KV tensors (`backend_tensor_get` for VRAM buffers).
+    2. Applies orthogonal inverse Hadamard ($H^T = H$) if channel rotation is enabled.
+    3. Re-rotates Keys by exact `delta_pos = target_pos - orig_pos` under NEOX/IMRoPE geometry.
+    4. Re-applies Hadamard and runs **Causal Temporal Void Box Error Feedback** ($r_t = x_t - \operatorname{dequant}(\operatorname{quant}(x_t))$ with bounded feedback gain $\Omega = 0.0341$) + **Boundary Phase Wedge** ($K = 81/80 = 1.0125$).
+    5. Restores invariant pre-norm/pre-RoPE indexer keys (`k_raw`) and marks indexer layout stale cleanly.
+  - **Verified `759 -> 256` token compaction & zero-text-reinjection recall (`COBALT-FENRIR-4192`) at `28.57 tok/s` (`3,134 MiB` VRAM, `928.5 MB` free RAM).**
+
+### 3. Lean Multimodal CPU Companion (`--no-repack -ctk q8_0 -ctv q4_0 -fa on` + Commit Guard)
+- Keeps the multimodal companion at `0 MB` host footprint while idle and cuts transient private heap spikes so it executes smoothly alongside a 10 GB primary brain:
+  - **Vision (`2B` VLM on CPU):** `2,129.4 MB` -> **`1,305.8 MB`** private RAM (**`-823.6 MB`**, **`13.5 s`** live turn).
+  - **Native 24 kHz TTS (`2B` Audio/TTS on CPU):** `3,681.3 MB` (`4.99 s`) -> **`1,275.9 MB`** private RAM (**`-2,405.4 MB`**, **`2.51 s`**, **`2×` faster**).
+
+---
+
+## Repository Structure
+
+```text
+.
+├── README.md                              # Architecture overview & verified benchmarks
+├── RELEASE_NOTES_v1.0.md                  # Honest v1.0 changelog, gates, and rejected paths
+├── BENCHMARKS_AND_METHODOLOGY.md          # Reproducible numbers & falsification checks
+├── CMakeLists.txt                         # Warning-clean C++17 portable library build
+├── LICENSE                                # MIT License
+├── docs/
+│   ├── 00_ARCHITECTURE_AND_WHY.md         # Why text RAG fails vs Layer A + Layer B KV continuity
+│   └── 04_PORTING_AND_VERIFICATION_GUIDE.md  # Engine hooks + 4-gate red-team test suite
+└── src/
+    ├── 01_portable_kv_continuity.hpp      # Portable structs, LayerQuantCodec, & API
+    ├── 02_portable_kv_continuity_ops.cpp  # Compaction, Hadamard, Delta-RoPE, Void Box, Manifest
+    └── 03_portable_slot_persistence.py    # Atomic slot save/restore + LCP budget manager
+```
+
+## Quick Build & Syntax Verification
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+python3 -m py_compile src/03_portable_slot_persistence.py
+```
+
+See [docs/04_PORTING_AND_VERIFICATION_GUIDE.md](docs/04_PORTING_AND_VERIFICATION_GUIDE.md) for wiring `capture_and_archive_eviction(...)` and `reload_archived_block_into_cells(...)` into your inference server's `seq_rm` / slot lifecycle and running the 4-test falsification suite.
+
+---
+*Released under the MIT License by Omega Cipher Labs.*
