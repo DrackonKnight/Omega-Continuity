@@ -1,5 +1,8 @@
 # Omega-Continuity: Consumer SSD-Backed 35B MoE + 128K Neural KV Continuity on 4 GB VRAM
 
+> **Work in progress — ongoing.** This code is actively being built and tested on live hardware; some bugs may exist. Do not treat older settings as final.
+
+
 **Running a 35B-A3B hybrid sparse-attention MoE model (`128K` context), persistent working KV memory, offline CPU vision/speech, and zero-crash multi-model switching on a 4 GB RTX 3050 Ti laptop (`16 GB` system RAM).**
 
 > **Hardware Reality Check:** Everything reported here was measured directly on an everyday consumer laptop (**Intel i5-11400H, 16 GB DDR4 RAM, NVIDIA RTX 3050 Ti 4 GB VRAM, Intel 670p QLC NVMe SSD ~630 MiB/s sequential read ceiling**). Zero data-center hardware, zero H100/DOCA GPUDirect RDMA, zero cloud APIs.
