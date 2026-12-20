@@ -85,7 +85,9 @@ If you try to run a 35B-class sparse MoE model with long context (`64K–128K`) 
 │   ├── blind_multitoken_kv_fullvocab.py
 │   ├── blind_multitoken_kv_fullvocab_results.json
 │   ├── blind_prerope_kv_lambda_sweep.py
-│   └── blind_prerope_kv_lambda_sweep_results.json
+│   ├── blind_prerope_kv_lambda_sweep_results.json
+│   ├── blind_whole_idea_prerope_kv.py
+│   └── blind_whole_idea_prerope_kv_results.json
 ├── docs/
 │   ├── 00_ARCHITECTURE_AND_WHY.md         # Why text RAG fails vs Layer A + Layer B KV continuity
 │   └── 04_PORTING_AND_VERIFICATION_GUIDE.md  # Engine hooks + 4-gate red-team test suite
