@@ -20,26 +20,56 @@ namespace fs = std::filesystem;
 
 namespace ocs_kv_continuity {
 
+// In-place normalized Fast Walsh-Hadamard Transform: O(n log n), zero heap.
+static inline void fwht_inplace(float * x, int64_t n) {
+    for (int64_t len = 1; len < n; len <<= 1) {
+        for (int64_t i = 0; i < n; i += len << 1) {
+            for (int64_t j = i; j < i + len; ++j) {
+                const float a = x[j], b = x[j + len];
+                x[j] = a + b; x[j + len] = a - b;
+            }
+        }
+    }
+    const float sc = 1.0f / std::sqrt((float) n);
+    for (int64_t i = 0; i < n; ++i) x[i] *= sc;
+}
+
+// True if H is the normalized Sylvester Hadamard matrix (verified once per pointer).
+static bool is_sylvester(const float * H, int64_t n) {
+    thread_local const float * last_H = nullptr; thread_local int64_t last_n = 0; thread_local bool last_ok = false;
+    if (H == last_H && n == last_n) return last_ok;
+    bool ok = (n & (n - 1)) == 0;
+    const float sc = 1.0f / std::sqrt((float) n);
+    for (int64_t i = 0; ok && i < n; ++i)
+        for (int64_t j = 0; j < n; ++j) {
+            const float e = (__builtin_popcountll((unsigned long long) (i & j)) & 1) ? -sc : sc;
+            if (std::fabs(H[i * n + j] - e) > 1e-4f) { ok = false; break; }
+        }
+    last_H = H; last_n = n; last_ok = ok;
+    return ok;
+}
+
 void apply_hadamard_blocks(float * vec, int64_t n_heads, int64_t head_dim, int64_t block_dim, const float * H) {
     if (!H || block_dim <= 0 || head_dim < block_dim || (head_dim % block_dim) != 0) {
         return;
     }
-    std::vector<float> tmp((size_t) block_dim);
     const int64_t n_blocks = head_dim / block_dim;
-    for (int64_t h = 0; h < n_heads; ++h) {
-        float * head_ptr = vec + h * head_dim;
-        for (int64_t b = 0; b < n_blocks; ++b) {
-            float * blk = head_ptr + b * block_dim;
-            for (int64_t i = 0; i < block_dim; ++i) {
-                const float * row = H + i * block_dim;
-                double acc = 0.0;
-                for (int64_t j = 0; j < block_dim; ++j) {
-                    acc += (double) row[j] * (double) blk[j];
-                }
-                tmp[(size_t) i] = (float) acc;
-            }
-            std::memcpy(blk, tmp.data(), (size_t) block_dim * sizeof(float));
+    if (is_sylvester(H, block_dim)) {
+        for (int64_t k = 0; k < n_heads * n_blocks; ++k) fwht_inplace(vec + k * block_dim, block_dim);
+        return;
+    }
+    // Fallback for non-Sylvester rotations: dense matvec with reused scratch.
+    thread_local std::vector<float> tmp;
+    tmp.resize((size_t) block_dim);
+    for (int64_t k = 0; k < n_heads * n_blocks; ++k) {
+        float * blk = vec + k * block_dim;
+        for (int64_t i = 0; i < block_dim; ++i) {
+            const float * row = H + i * block_dim;
+            float acc = 0.0f;
+            for (int64_t j = 0; j < block_dim; ++j) acc += row[j] * blk[j];
+            tmp[(size_t) i] = acc;
         }
+        std::memcpy(blk, tmp.data(), (size_t) block_dim * sizeof(float));
     }
 }
 
@@ -62,10 +92,16 @@ void rerotate_key_delta_f32(
     const int64_t half = (int64_t) n_rot / 2;
     const float log_base = std::log(std::max(1.0001f, freq_base));
 
-    std::vector<float> cos_tab((size_t) half);
-    std::vector<float> sin_tab((size_t) half);
+    thread_local std::vector<float> inv_tab, cos_tab, sin_tab;
+    thread_local uint32_t inv_n_rot = 0; thread_local float inv_base = 0.0f;
+    if (inv_n_rot != n_rot || inv_base != freq_base) {
+        inv_tab.resize((size_t) half);
+        for (int64_t i = 0; i < half; ++i) inv_tab[(size_t) i] = std::exp(-2.0f * (float) i * log_base / (float) n_rot);
+        inv_n_rot = n_rot; inv_base = freq_base;
+    }
+    cos_tab.resize((size_t) half); sin_tab.resize((size_t) half);
     for (int64_t i = 0; i < half; ++i) {
-        const float inv_freq = std::exp(-2.0f * (float) i * log_base / (float) n_rot);
+        const float inv_freq = inv_tab[(size_t) i];
         const float ext = ext_freq_factors ? (1.0f / std::max(1e-6f, ext_freq_factors[i])) : 1.0f;
         const float theta = (float) delta_pos * inv_freq * freq_scale * ext;
         cos_tab[(size_t) i] = std::cos(theta);
@@ -123,11 +159,11 @@ float quantize_with_voidbox_carry(
 
     // Pass 1: baseline quantization & residual measurement
     codec.quant_k(k_f32, raw_out, n_elem);
-    std::vector<float> recon((size_t) n_elem);
+    thread_local std::vector<float> recon, comp;
+    recon.resize((size_t) n_elem); comp.resize((size_t) n_elem);
     codec.dequant_k(raw_out, recon.data(), n_elem);
 
     // Bounded Kahan / Void Box residual feedback carry along adjacent elements
-    std::vector<float> comp((size_t) n_elem);
     float carry = 0.0f;
     for (int64_t i = 0; i < n_elem; ++i) {
         const float r = k_f32[i] - recon[(size_t) i];

@@ -50,7 +50,7 @@ struct ArchConfig {
     uint32_t max_keep_cells  = 256;
     uint32_t anchor_edges    = 4;   // preserve leading & trailing structural boundary cells
     uint64_t max_archive_mb  = 512; // bounded rolling binary quota
-    bool     enable_voidbox  = true;
+    bool     enable_voidbox  = false; // OFF: KV voidbox hurt keys (KL 0.0104 vs q8 0.0014)
     bool     enable_mod16    = true;
 };
 

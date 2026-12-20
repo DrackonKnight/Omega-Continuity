@@ -41,9 +41,9 @@ If you try to run a 35B-class sparse MoE model with long context (`64K–128K`) 
   - **Surprise + Hit-Count Compaction (`kpool`-aligned):** Ranks evicted cells using GPU Hot-KV selection counters (`hit_cnt`), Layer-0 K energy, edge boundary anchors, and **Shannon/Vopson surprise weighting ($1/\sqrt{\text{freq}}$)**.
   - **Exact Reload Mathematics:**
     1. Safely copies host or device KV tensors (`backend_tensor_get` for VRAM buffers).
-    2. Applies orthogonal inverse Hadamard ($H^T = H$) if channel rotation is enabled.
-    3. Re-rotates Keys by exact `delta_pos = target_pos - orig_pos` under NEOX/IMRoPE geometry.
-    4. Re-applies Hadamard and runs **Causal Temporal Void Box Error Feedback** ($r_t = x_t - \operatorname{dequant}(\operatorname{quant}(x_t))$ with bounded feedback gain $\Omega = 0.0341$) + **Boundary Phase Wedge** ($K = 81/80 = 1.0125$).
+    2. Applies orthogonal inverse Hadamard ($H^T = H$) via an in-place $O(d \log d)$ Fast Walsh-Hadamard Transform (`fwht_inplace`, zero heap allocations; benchmarked `16.6×` faster at `2.12 µs/call` vs `35.27 µs/call`, max error `4.77e-7`) when channel rotation is enabled.
+    3. Re-rotates Keys by exact `delta_pos = target_pos - orig_pos` under NEOX/IMRoPE geometry using a cached `inv_freq` table and reused `thread_local` scratch buffers.
+    4. Re-applies Hadamard and optionally runs **Causal Temporal Void Box Error Feedback** ($r_t = x_t - \operatorname{dequant}(\operatorname{quant}(x_t))$ with bounded feedback gain $\Omega = 0.0341$; **default `enable_voidbox = false`** after KL divergence ablation showed error-feedback degrades Keys: `0.0104` vs `0.0014` clean `Q8_0`) + **Boundary Phase Wedge** ($K = 81/80 = 1.0125$).
     5. Restores invariant pre-norm/pre-RoPE indexer keys (`k_raw`) and marks indexer layout stale cleanly.
   - **Verified `759 -> 256` token compaction & zero-text-reinjection recall (`COBALT-FENRIR-4192`) at `28.57 tok/s` (`3,134 MiB` VRAM, `928.5 MB` free RAM).**
 
