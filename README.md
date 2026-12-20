@@ -70,10 +70,20 @@ If you try to run a 35B-class sparse MoE model with long context (`64K–128K`) 
 ```text
 .
 ├── README.md                              # Architecture overview & verified benchmarks
+├── WHITEPAPER_v2.md                       # Formal v2 whitepaper (strictly blind Procrustes + 4 GB KV continuity)
 ├── RELEASE_NOTES_v1.0.md                  # Honest v1.0 changelog, gates, and rejected paths
 ├── BENCHMARKS_AND_METHODOLOGY.md          # Reproducible numbers & falsification checks
 ├── CMakeLists.txt                         # Warning-clean C++17 portable library build
 ├── LICENSE                                # MIT License
+├── benchmarks/                            # Reproducible strictly blind MLX scripts & JSON receipts
+│   ├── blind_cross_family_procrustes.py
+│   ├── blind_qwen25_to_gemma4_receipt_2026-12-20.json
+│   ├── blind_multitoken_late_layer_gen.py
+│   ├── blind_multitoken_late_layer_gen_results.json
+│   ├── blind_incontext_2000_boost.py
+│   ├── blind_incontext_2000_boost_results.json
+│   ├── blind_multitoken_kv_fullvocab.py
+│   └── blind_multitoken_kv_fullvocab_results.json
 ├── docs/
 │   ├── 00_ARCHITECTURE_AND_WHY.md         # Why text RAG fails vs Layer A + Layer B KV continuity
 │   └── 04_PORTING_AND_VERIFICATION_GUIDE.md  # Engine hooks + 4-gate red-team test suite
