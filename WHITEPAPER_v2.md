@@ -12,12 +12,13 @@
 
 We present a reproducible, strictly blind empirical evaluation of **zero-retraining, closed-form linear state transfer across heterogeneous Transformer families** (`Qwen2.5-3B-Instruct-4bit`, hidden dimension 2048 ↔ `Gemma-4-E4B-it-4bit`, hidden dimension 2560; distinct tokenizers and layer counts), alongside a portable C++17 **Neural KV Continuity** library (`Omega-Continuity`) for consumer 4 GB VRAM / 16 GB RAM workstations.
 
-Using strictly disjoint anchor/validation/test splits, complete donor-model unloading prior to recipient loading, and zero subject tokens in recipient prompts, we establish four empirical results:
+Using strictly disjoint anchor/validation/test splits, complete donor-model unloading prior to recipient loading, and zero subject tokens in recipient prompts, we establish five empirical results:
 
 1. **Cross-Family World-Fact Transfer (`Qwen2.5-3B L31 → Gemma-4-E4B L33`):** Full-rank centered Orthogonal Procrustes fitted on 843 disjoint anchors achieves **65.7% Top-1 / 91.4% Top-5** (unscaled) and **54.3% Top-1 / 97.1% Top-5** (Frobenius-scaled, $s = 0.4233$) on 35 held-out blind prompts, against **0.0% Top-1 / 5.7% Top-5** blind baseline and **0.0% / 0.0%** shuffled-donor control (recipient self-swap ceiling: 97.1% / 100.0%).
 2. **Cross-Family In-Context Working-Memory Transfer (`Gemma-4-E4B → Qwen2.5-3B`):** Aligning on 2,000 disjoint in-context reading anchors and introducing **2-Layer Causal-Blended Orthogonal Procrustes** (`L35 → L32` full replacement + `L36 → L33` residual blend $\beta = 0.35$, Frobenius-scaled $s = 3.271$) lifts strictly blind in-context accuracy on 30 novel items (LLM architecture specs, counterfactual overrides, and fictional secrets) to **43.3% Top-1 / 76.7% Top-5** (MRR 0.5694; **82.2%** of the recipient's 93.3% Top-5 self-swap ceiling) against **0.0% / 0.0%** on both blind and shuffled-donor controls. Strict Orthogonal Procrustes ($R^T R = I$) outperforms unconstrained closed-form Ridge regression (**26.7% / 70.0%** vs. **13.3% / 50.0%** single-layer).
 3. **Single-Shot Seeded Multi-Token Generation (`Qwen2.5-3B L31 → Gemma-4-E4B L33`):** Injecting a single rotated vector at generation step 0 on a blind prompt yields exact multi-token autoregressive completions on **40.0% (4/10)** of held-out multi-word capitals (`Buenos Aires`, `Mexico City`, `Ulaanbaatar`, `Reykjavik`) vs. **0.0% (0/25)** shuffled-donor control.
-4. **Honest Empirical Boundaries (Negative Results):** Direct 24-layer early/mid-layer KV-cache projection across different model families fails on zero-shot unseen lexical tokens (**0.0% Top-1 / 2.7% Top-5**, tied with shuffled control) while lifting calibrated novel bindings by **+15.6 pp Top-5** (35.6% vs. 20.0%). We also report negative results on KV Void Box error-feedback (KL 0.0104 vs. 0.0014 clean `Q8_0`), speculative NVMe expert prefetching on a saturated QLC SSD (9.08–9.84 vs. 11.17 tok/s reactive), and explain the prompt-priming flaw that led us to retract an earlier June 17, 2026 draft.
+4. **Zero-Backprop Full 36-Layer Cross-Family KV Cache Transfer (`Gemma-4-E4B → Qwen2.5-3B`):** By resolving the three mechanical bottlenecks of cross-family KV transfer without gradient descent—(i) character-boundary word-span alignment for mismatched tokenizers ($T_S \neq T_R$), (ii) pre-QK-Norm / pre-RoPE key extraction with native recipient RoPE re-application, and (iii) z-scored (standardized) closed-form Ridge regression ($\lambda = 0.005$, selected on a disjoint zero-shot validation split, fitted in ~2 seconds with zero SGD)—we achieve **100.0% Top-1 / 100.0% Top-5 (30/30, MRR 1.0000)** on strictly blind novel bindings (matching the recipient self-KV ceiling vs. 3.3% shuffled control) and **26.7% Top-1 / 76.7% Top-5 (MRR 0.4878)** on **strictly zero-shot unseen entities** (zero overlap with calibration or validation; peaking at **80.0% Top-5** at $\lambda = 0.001$, beating Post-RoPE Ridge by **+10.0 pp Top-1 / +6.7 pp Top-5** and shuffled control 3.3% / 10.0%).
+5. **Honest Empirical Boundaries (Negative Results):** Direct post-RoPE 24-layer KV projection into Gemma's hybrid SWA/global cache fails on zero-shot unseen lexical tokens (**0.0% Top-1 / 2.7% Top-5**, tied with shuffled control). We also report negative results on KV Void Box error-feedback (KL 0.0104 vs. 0.0014 clean `Q8_0`), speculative NVMe expert prefetching on a saturated QLC SSD (9.08–9.84 vs. 11.17 tok/s reactive), and explain the prompt-priming flaw that led us to retract an earlier June 17, 2026 draft.
 
 ---
 
@@ -27,7 +28,7 @@ Transferring internal representations between neural language models without gra
 
 An initial June 17, 2026 prototype (`Toroidal-Resonance-Framework`, commit `81bee3e5`) attempted cross-model KV transfer from Qwen 1.5 1.8B to Gemma 4 E4B. On June 24, 2026 (commit `156ca821`), that draft was voluntarily retracted after auditing revealed prompt-priming contamination (the target model had natively processed the context string prior to layer injection), mismatched layer indices (`0..3` mapped to `5, 11, 17, 23`), raw token-index slicing across incompatible tokenizers, and an algebraic rounding bug (`T + (ceil(T) - T) == ceil(T)`).
 
-Independent work from Stanford Hazy Research (*Plato's Key*, November 25, 2026) subsequently demonstrated that closed-form centered, Frobenius-scaled Orthogonal Procrustes alignment with functional-accuracy layer selection transfers factual residual-stream representations across 12 base LLMs (41% median accuracy vs. 55% self-swap ceiling, and 4.5% when layers are selected by geometric mKNN similarity). This v2 report replaces the retracted June draft with a strictly blind, uncontaminated replication and extends closed-form Orthogonal Procrustes in two directions: **2-layer causal-blended in-context transfer** and **portable C++17 KV continuity** for 4 GB VRAM consumer GPUs.
+Independent work from Stanford Hazy Research (*Plato's Key*, November 25, 2026) subsequently demonstrated that closed-form centered, Frobenius-scaled Orthogonal Procrustes alignment with functional-accuracy layer selection transfers factual residual-stream representations across 12 base LLMs (41% median accuracy vs. 55% self-swap ceiling, and 4.5% when layers are selected by geometric mKNN similarity). In parallel, NVIDIA (arXiv:2608.03893, August 2026) demonstrated within-family KV transfer with matched head geometry, and *HeteroFold* (arXiv:2609.32259, September 26, 2026) demonstrated prefill-free cross-family KV transfer by combining affine maps with gradient-trained rank-16 output-aware calibration (201–252M mapper parameters, ~2 H100 GPU-hours per direction). This v2 report replaces the retracted June draft with a strictly blind, uncontaminated replication and extends closed-form geometric transport in three directions: **2-layer causal-blended in-context transfer**, **zero-backprop pre-RoPE / pre-QK-Norm cross-family KV transfer**, and **portable C++17 KV continuity** for 4 GB VRAM consumer GPUs.
 
 ---
 
@@ -142,7 +143,32 @@ Projecting Qwen2.5-3B multi-token residuals directly into all 24 Gemma-4-E4B KV 
 | Suite A: Zero-Shot Unseen Words (75 blind queries) | `0.0%` T1 / `2.7%` T5 | **`0.0%` T1 / `2.7%` T5** | `80.0%` T1 / `81.3%` T5 |
 | Suite B: Novel Bindings of Calibrated Words (45 blind queries) | `6.7%` T1 / `20.0%` T5 | `6.7%` T1 / **`35.6%` T5** (+15.6 pp) | `71.1%` T1 / `80.0%` T5 |
 
-**Interpretation:** Early/mid-layer KV caches encode model-specific tokenizer embeddings and induction-head copy circuits rather than the late-layer shared semantic manifold. Consequently, **same-family persistence** should operate on native KV caches (Section 5), while **cross-family transfer** should operate on late residual layers (`L35–L36 → L32–L33`).
+**Interpretation:** Early/mid-layer *post-RoPE / post-QK-Norm* KV caches bake in model-specific positional rotations and normalization scales, blocking zero-shot lexical transfer into hybrid SWA/global caches. Experiment 5 resolves this bottleneck directly.
+
+### 4.5 Experiment 5 — Zero-Backprop Full 36-Layer Pre-RoPE / Pre-Norm Cross-Family KV Transfer
+*Script: `benchmarks/blind_prerope_kv_lambda_sweep.py` · Receipt: `benchmarks/blind_prerope_kv_lambda_sweep_results.json`*  
+Donor: `Gemma-4-E4B-it-4bit` (24 active KV layers: 20 sliding `512-D` + 4 global `1024-D`) → Recipient: `Qwen2.5-3B-Instruct-4bit` (36 uniform full-attention GQA layers, `2×128 = 256-D`, depth-matched via $g_l = \text{round}(q_l \cdot 23 / 35)$).
+
+Three zero-backprop engineering fixes overcome the Experiment 4 failure:
+1. **Character-Boundary Word-Span Alignment ($T_S \neq T_R$):** Using `return_offsets_mapping=True` on both tokenizers, subwords within each word/punctuation span are mean-pooled to 1-to-1 aligned positions (`325/325` passages had mismatched token counts between Gemma and Qwen; Qwen Self-KV Ceiling with span pooling = **`100.0% / 100.0%`**).
+2. **Pre-QK-Norm / Pre-RoPE Extraction + Recipient Native RoPE:** Keys and Values are extracted directly from `k_proj(h_norm)` / `v_proj(h_norm)` *before* Gemma's `k_norm` and RoPE. After linear transport, Qwen applies its **own native `layer.self_attn.rope(k_mapped, offset=24)`** before `cache[ql].update_and_fetch`.
+3. **Standardized Closed-Form Ridge ($\lambda = 0.005$):** Because $N = 5,650 \gg D_{\text{KV}} \in \{512, 1024\}$ and pre-norm `k_proj`/`v_proj` channels have anisotropic variance across families, z-scoring donor features before closed-form Ridge equalizes regularization across all channels (fitted in ~2 seconds, zero SGD).
+
+Three-way strictly disjoint entity pools: Calibration (300 passages, 5,650 aligned spans, 0 overlap with Val/Suite A), Validation Zero-Shot (5 unseen passages = 15 blind queries; selected `Standardized Pre-RoPE Ridge λ=0.005` at `46.7%` Top-1 / `100.0%` Top-5 / `0.6911` MRR), Held-Out Suite A Zero-Shot Unseen (30 blind queries, 0 overlap with Cal or Val), and Held-Out Suite B Novel Bindings (30 blind queries, unseen triples of calibrated words). Scored over Qwen's full 151,936-token vocabulary:
+
+| Arm (`Gemma-4-E4B → Qwen2.5-3B`, full 36-layer KV) | Suite A (Zero-Shot Unseen) T1 / T5 / MRR | Suite B (Novel Bindings) T1 / T5 / MRR |
+|---|---:|---:|
+| Arm 1: Blind Baseline (empty KV) | `0.0%` / `13.3%` / `0.0501` | `6.7%` / `16.7%` / `0.1084` |
+| Arm 2: Shuffled-Donor Control | `3.3%` / `10.0%` / `0.0750` | `3.3%` / `3.3%` / `0.0575` |
+| Arm 3a: Post-RoPE / Post-Norm Procrustes | `0.0%` / `6.7%` / `0.0649` | `13.3%` / `76.7%` / `0.3872` |
+| Arm 3b: Post-RoPE / Post-Norm Ridge ($\lambda=0.01$) | `16.7%` / `70.0%` / `0.4002` | `100.0%` / `100.0%` / `1.0000` |
+| Arm 4: Pre-RoPE / Pre-Norm Procrustes + Native RoPE | `0.0%` / `20.0%` / `0.0898` | `30.0%` / `63.3%` / `0.4483` |
+| Arm 5 (Raw $\lambda=0.001$): Pre-RoPE Ridge + Native RoPE | `20.0%` / **`80.0%`** / `0.4385` | **`100.0%`** / **`100.0%`** / **`1.0000`** |
+| **Arm 5-Std (Val Winner, $\lambda=0.005$): Standardized Pre-RoPE Ridge** | **`26.7%`** / **`76.7%`** / **`0.4878`** | **`100.0%`** (`30/30`) / **`100.0%`** / **`1.0000`** |
+| Arm 5-Dec: Decoupled Pre-RoPE ($\lambda_K=0.001, \lambda_V=0.01$) | `23.3%` / `73.3%` / `0.4541` | **`100.0%`** / **`100.0%`** / **`1.0000`** |
+| Arm 6: Qwen Self-KV Ceiling (span-pooled + Native RoPE) | `100.0%` / `100.0%` / `1.0000` | `100.0%` / `100.0%` / `1.0000` |
+
+**Regime Duality Finding:** Comparing Experiment 3 and Experiment 5 reveals a clean geometric rule: in high-dimensional late residual space where $N < D$ (`2000 < 2560`), **strict Orthogonal Procrustes ($R^T R = I$)** outperforms Ridge (`43.3%/76.7%` vs. `13.3%/50.0%`); in compact per-layer pre-RoPE KV head space where $N \gg D_{\text{KV}}$ (`5650 >> 256`) and head covariance is anisotropic, **Standardized Pre-RoPE Ridge + Native Recipient RoPE** outperforms Procrustes and reaches **`100.0%`** on novel bindings and **`26.7%` Top-1 / `76.7%` Top-5** on strictly zero-shot unseen entities — with **zero backpropagation, zero gradient steps, and zero neural adapter weights**.
 
 ---
 
@@ -178,6 +204,7 @@ python3 benchmarks/blind_cross_family_procrustes.py
 python3 benchmarks/blind_multitoken_late_layer_gen.py
 python3 benchmarks/blind_incontext_2000_boost.py
 python3 benchmarks/blind_multitoken_kv_fullvocab.py
+python3 benchmarks/blind_prerope_kv_lambda_sweep.py
 ```
 
 ---
@@ -187,12 +214,13 @@ python3 benchmarks/blind_multitoken_kv_fullvocab.py
 We gratefully acknowledge the researchers, open-source maintainers, and model teams whose prior work and tooling made this empirical study possible:
 
 1. **Stanford Hazy Research — *Plato's Key* (November 25, 2026):** Vivien Cheng, Jerry Liu, Morris Yau, and Christopher Ré, for independently demonstrating closed-form centered, Frobenius-scale-matched Orthogonal Procrustes transfer across 12 base LLMs and establishing functional-accuracy layer selection over geometric mKNN similarity.
-2. **Orthogonal Procrustes Problem:** Peter H. Schönemann (1966), *"A generalized solution of the orthogonal Procrustes problem,"* *Psychometrika*, 31(1), 1–10.
-3. **Rotary Position Embeddings (RoPE):** Jianlin Su, Yu Lu, Shengfeng Pan, Ahmed Murtadha, Bo Wen, and Yunfeng Liu (2021), *"RoFormer: Enhanced Transformer with Rotary Position Embedding,"* arXiv:2104.09864.
-4. **Inference Runtime (`llama.cpp`):** Georgi Gerganov and the `ggml-org/llama.cpp` contributors, whose upstream C++/CUDA inference engine (`b13435`), GGUF quantization formats, and MoE offloading primitives underpin our 4 GB VRAM consumer-hardware KV continuity benchmarks.
-5. **Apple Silicon ML Framework (`MLX` & `mlx-lm`):** Awni Hannun and the Apple MLX / `mlx-lm` contributors, alongside the **mlx-community** maintainers for publishing the 4-bit MLX model conversions (`mlx-community/Qwen2.5-3B-Instruct-4bit`, `mlx-community/gemma-4-e4b-it-4bit`).
-6. **Open-Weights Model Families:** The **Alibaba Qwen Team** (`Qwen2.5-3B-Instruct`, `Qwen4-35B-A3B`) and the **Google DeepMind Gemma Team** (`Gemma-4-E4B-it`).
-7. **Information-Theoretic Eviction Weighting:** Claude E. Shannon (1948) and Melvin M. Vopson (2019–2023), whose information-entropy formulations inspired the surprise-weighted KV compaction score ($1/\sqrt{\text{freq}}$) in Layer B.
-8. **AI Model Research & Engineering Collaborators (April–December 2026):** We acknowledge the frontier and local AI models that contributed across mathematical derivation, C++/Python implementation, auditing, and experimental verification throughout this research program: **Google Gemini** (including Gemini Neon, Pro, and Flash), **Anthropic Claude** (Opus and Sonnet), **DeepSeek** (V3/V4/R1), **xAI Grok**, and local open-weights **Alibaba Qwen** and **Google Gemma** models.
+2. **Cross-Family & Within-Family KV Transfer Prior Art:** *HeteroFold* (arXiv:2609.32259, September 26, 2026 — USC/SNU/NYU) for establishing prefill-free cross-family KV transfer with affine maps + output-aware calibration, and NVIDIA (arXiv:2608.03893, August 2026) for within-family KV transfer with matched head geometry.
+3. **Orthogonal Procrustes Problem:** Peter H. Schönemann (1966), *"A generalized solution of the orthogonal Procrustes problem,"* *Psychometrika*, 31(1), 1–10.
+4. **Rotary Position Embeddings (RoPE):** Jianlin Su, Yu Lu, Shengfeng Pan, Ahmed Murtadha, Bo Wen, and Yunfeng Liu (2021), *"RoFormer: Enhanced Transformer with Rotary Position Embedding,"* arXiv:2104.09864.
+5. **Inference Runtime (`llama.cpp`):** Georgi Gerganov and the `ggml-org/llama.cpp` contributors, whose upstream C++/CUDA inference engine (`b13435`), GGUF quantization formats, and MoE offloading primitives underpin our 4 GB VRAM consumer-hardware KV continuity benchmarks.
+6. **Apple Silicon ML Framework (`MLX` & `mlx-lm`):** Awni Hannun and the Apple MLX / `mlx-lm` contributors, alongside the **mlx-community** maintainers for publishing the 4-bit MLX model conversions (`mlx-community/Qwen2.5-3B-Instruct-4bit`, `mlx-community/gemma-4-e4b-it-4bit`).
+7. **Open-Weights Model Families:** The **Alibaba Qwen Team** (`Qwen2.5-3B-Instruct`, `Qwen4-35B-A3B`) and the **Google DeepMind Gemma Team** (`Gemma-4-E4B-it`).
+8. **Information-Theoretic Eviction Weighting:** Claude E. Shannon (1948) and Melvin M. Vopson (2019–2023), whose information-entropy formulations inspired the surprise-weighted KV compaction score ($1/\sqrt{\text{freq}}$) in Layer B.
+9. **AI Model Research & Engineering Collaborators (April–December 2026):** We acknowledge the frontier and local AI models that contributed across mathematical derivation, C++/Python implementation, auditing, and experimental verification throughout this research program: **Google Gemini** (including Gemini Neon, Pro, and Flash), **Anthropic Claude** (Opus and Sonnet), **DeepSeek** (V3/V4/R1), **xAI Grok**, and local open-weights **Alibaba Qwen** and **Google Gemma** models.
 
 *Authored by Kenneth Burns Lanham III (Omega Cipher Labs). Released under the MIT License.*
