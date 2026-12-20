@@ -50,6 +50,13 @@ If you try to run a 35B-class sparse MoE model with long context (`64K–128K`) 
   - Aligns cached Keys and Values between models **without a trained neural adapter/translation layer**, using a closed-form centered, Frobenius-scale-matched $SO(D)$ rotation fitted on shared anchor representations:
     $$\hat{z}_B = \mu_B + s (z_A - \mu_A) R^T, \quad s = \frac{\|\tilde{Z}_B\|_F}{\max(\|\tilde{Z}_A\|_F, \Omega)}$$
   - Uses separate K and V transforms, zero per-call heap allocations (`thread_local` scratch reuse), and pairs with blind functional-accuracy layer-pair selection (avoiding geometric-similarity collapse and prompt-priming contamination).
+  - **Verified Strictly Blind Cross-Family Receipt (`benchmarks/blind_cross_family_procrustes.py`, `2026-12-20`):** `Qwen2.5-3B-Instruct-4bit` (`2048-D`, L31) → `Gemma-4-E4B-it-4bit` (`2560-D`, L33, `enable_thinking=False`), `843` disjoint training anchors, `35` held-out blind test facts (zero subject tokens in recipient prompt, donor unloaded before recipient load):
+    - Blind baseline (no injection): **`0.0%` Top-1** / `5.7%` Top-5
+    - Shuffled-donor control (wrong rotated donor vector): **`0.0%` Top-1** / **`0.0%` Top-5**
+    - Full-rank centered, unscaled Procrustes: **`65.7%` Top-1** / `91.4%` Top-5 (`23/35` exact)
+    - Full-rank centered, Frobenius-scaled Procrustes (`s = 0.4233`): `54.3%` Top-1 / **`97.1%` Top-5** (`34/35`)
+    - PCA-256 centered, Frobenius-scaled Procrustes: `45.7%` Top-1 / `82.9%` Top-5
+    - Recipient self-swap ceiling (L33): `97.1%` Top-1 / `100.0%` Top-5
 
 ### 3. Lean Multimodal CPU Companion (`--no-repack -ctk q8_0 -ctv q4_0 -fa on` + Commit Guard)
 - Keeps the multimodal companion at `0 MB` host footprint while idle and cuts transient private heap spikes so it executes smoothly alongside a 10 GB primary brain:
