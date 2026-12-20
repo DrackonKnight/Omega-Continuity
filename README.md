@@ -46,6 +46,10 @@ If you try to run a 35B-class sparse MoE model with long context (`64K–128K`) 
     4. Re-applies Hadamard and optionally runs **Causal Temporal Void Box Error Feedback** ($r_t = x_t - \operatorname{dequant}(\operatorname{quant}(x_t))$ with bounded feedback gain $\Omega = 0.0341$; **default `enable_voidbox = false`** after KL divergence ablation showed error-feedback degrades Keys: `0.0104` vs `0.0014` clean `Q8_0`) + **Boundary Phase Wedge** ($K = 81/80 = 1.0125$).
     5. Restores invariant pre-norm/pre-RoPE indexer keys (`k_raw`) and marks indexer layout stale cleanly.
   - **Verified `759 -> 256` token compaction & zero-text-reinjection recall (`COBALT-FENRIR-4192`) at `28.57 tok/s` (`3,134 MiB` VRAM, `928.5 MB` free RAM).**
+- **Layer C — Closed-Form Cross-Model Orthogonal Procrustes KV Alignment (`apply_procrustes_affine_f32`):**
+  - Aligns cached Keys and Values between models **without a trained neural adapter/translation layer**, using a closed-form centered, Frobenius-scale-matched $SO(D)$ rotation fitted on shared anchor representations:
+    $$\hat{z}_B = \mu_B + s (z_A - \mu_A) R^T, \quad s = \frac{\|\tilde{Z}_B\|_F}{\max(\|\tilde{Z}_A\|_F, \Omega)}$$
+  - Uses separate K and V transforms, zero per-call heap allocations (`thread_local` scratch reuse), and pairs with blind functional-accuracy layer-pair selection (avoiding geometric-similarity collapse and prompt-priming contamination).
 
 ### 3. Lean Multimodal CPU Companion (`--no-repack -ctk q8_0 -ctv q4_0 -fa on` + Commit Guard)
 - Keeps the multimodal companion at `0 MB` host footprint while idle and cuts transient private heap spikes so it executes smoothly alongside a 10 GB primary brain:

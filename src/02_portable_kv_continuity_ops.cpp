@@ -73,6 +73,45 @@ void apply_hadamard_blocks(float * vec, int64_t n_heads, int64_t head_dim, int64
     }
 }
 
+void apply_procrustes_affine_f32(
+    float * vec,
+    int64_t n_heads,
+    int64_t head_dim,
+    const ProcrustesAffineBasis & basis) {
+    if (!vec || !basis.r_right || basis.dim <= 0 || basis.dim != head_dim || n_heads <= 0) {
+        return;
+    }
+    const int64_t d = basis.dim;
+    thread_local std::vector<float> centered, out;
+    centered.resize((size_t) d);
+    out.resize((size_t) d);
+
+    for (int64_t h = 0; h < n_heads; ++h) {
+        float * hp = vec + h * d;
+        for (int64_t i = 0; i < d; ++i) {
+            centered[(size_t) i] = basis.mu_src ? (hp[i] - basis.mu_src[i]) : hp[i];
+        }
+        // out[j] = mu_tgt[j] + scale * sum_i centered[i] * r_right[i * d + j]
+        for (int64_t j = 0; j < d; ++j) {
+            out[(size_t) j] = 0.0f;
+        }
+        for (int64_t i = 0; i < d; ++i) {
+            const float ci = centered[(size_t) i] * basis.scale;
+            const float * row = basis.r_right + i * d;
+            for (int64_t j = 0; j < d; ++j) {
+                out[(size_t) j] += ci * row[j];
+            }
+        }
+        if (basis.mu_tgt) {
+            for (int64_t j = 0; j < d; ++j) {
+                hp[j] = out[(size_t) j] + basis.mu_tgt[j];
+            }
+        } else {
+            std::memcpy(hp, out.data(), (size_t) d * sizeof(float));
+        }
+    }
+}
+
 void rerotate_key_delta_f32(
     float * k_f32,
     int64_t n_heads,

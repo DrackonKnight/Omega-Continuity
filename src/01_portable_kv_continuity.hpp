@@ -106,6 +106,25 @@ struct CacheAccessor {
 // Core transforms (model/hardware independent)
 void apply_hadamard_blocks(float * vec, int64_t n_heads, int64_t head_dim, int64_t block_dim, const float * H);
 
+// Centered, Frobenius-scale-matched SO(D) orthogonal Procrustes basis for
+// zero-retraining cross-model KV subspace alignment:
+//   z_hat = mu_tgt + scale * ((z_src - mu_src) @ R_right)
+// where R_right is [dim, dim] row-major (R^T) and scale = ||Z_tgt - mu_tgt||_F / max(||Z_src - mu_src||_F, OMEGA).
+struct ProcrustesAffineBasis {
+    int64_t       dim     = 0;
+    float         scale   = 1.0f;
+    const float * mu_src  = nullptr; // [dim], optional (treated as 0 if null)
+    const float * mu_tgt  = nullptr; // [dim], optional (treated as 0 if null)
+    const float * r_right = nullptr; // [dim * dim], row-major right-multiply orthogonal matrix
+};
+
+// Applies ProcrustesAffineBasis in-place to [n_heads, head_dim] (zero heap churn via thread_local scratch).
+void apply_procrustes_affine_f32(
+    float * vec,
+    int64_t n_heads,
+    int64_t head_dim,
+    const ProcrustesAffineBasis & basis);
+
 void rerotate_key_delta_f32(
     float * k_f32,
     int64_t n_heads,
