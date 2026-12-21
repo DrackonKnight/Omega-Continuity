@@ -5,7 +5,13 @@
 
 **Running a 35B-A3B hybrid sparse-attention MoE model (`128K` context), persistent working KV memory, offline CPU vision/speech, and zero-crash multi-model switching on a 4 GB RTX 3050 Ti laptop (`16 GB` system RAM).**
 
-> **Hardware Reality Check:** Everything reported here was measured directly on an everyday consumer laptop (**Intel i5-11400H, 16 GB DDR4 RAM, NVIDIA RTX 3050 Ti 4 GB VRAM, Intel 670p QLC NVMe SSD ~630 MiB/s sequential read ceiling**). Zero data-center hardware, zero H100/DOCA GPUDirect RDMA, zero cloud APIs.
+> **Hardware Reality Check:** Everything reported here was measured directly on an everyday consumer laptop (**Intel i5-11400H, 16 GB DDR4 RAM, NVIDIA RTX 3050 Ti 4 GB VRAM, Intel 670p QLC NVMe SSD ~630 MiB/s sequential read ceiling**) and an **Apple M4 MacBook Air (16 GB unified memory)**. Zero data-center hardware, zero H100/DOCA GPUDirect RDMA, zero cloud APIs.
+
+### Related Repositories in This Program
+- **Standalone Cross-Family KV Transfer Whitepaper & Benchmarks (Experiments 1–8):** [DrackonKnight/zero-backprop-cross-family-kv](https://github.com/DrackonKnight/zero-backprop-cross-family-kv)
+- **LLM ECU & Dyno Showcase (Telemetry, OBD-II Diagnostics, Surgical Hybrid Quantization):** [DrackonKnight/llm-ecu-dyno](https://github.com/DrackonKnight/llm-ecu-dyno)
+- **4 GB VRAM Edge MoE Speed Builds & Launchers:** [DrackonKnight/edge-moe-speed-builds](https://github.com/DrackonKnight/edge-moe-speed-builds)
+- **Hybrid 2-bit/3-bit GGUF Release (Hugging Face):** [DrackonKnight/Qwen4-35B-A3B-Hybrid-IQ2_XXS-IQ3-GGUF](https://huggingface.co/DrackonKnight/Qwen4-35B-A3B-Hybrid-IQ2_XXS-IQ3-GGUF)
 
 ---
 
