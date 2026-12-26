@@ -15,6 +15,28 @@
 
 ---
 
+## New — 8K KV Cache Compression Pareto Frontier (Experiments 17–23 · Dec 26, 2026)
+
+**`21/24` (`87.5%`, beating live uncompressed `FP16` `19/24` and live `q8_0` `19/24`) at `5.88×` compression, and `18/24` (`75.0%`, beating live `q4_0` `13/24` by `+5` facts at `1.89×` smaller size) at `7.10×` compression** on an exact `8,184`-token / `24`-fact needle-in-a-haystack benchmark (`mlx-community/Qwen2.5-3B-Instruct-4bit`, Apple M4 16 GB, zero backprop, blind 3-second disjoint prose calibration, `NORM == STRICT`, bit-exact 32-bit `rANS`, one-time static `U_brain` asset = `4.47 MB` FP16).
+
+| Arm (`T = 8,184`, ALL 24 facts in-window, all run live) | **Total Ratio** | **24-Fact Score** | **vs `FP16` (`19/24`)** | `rANS` `K / V` bps | Mean `H` (nats) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `FP16_Baseline` (uncompressed) | `1.00×` | `19/24` (`79.2%`) | `baseline` | — | `0.0619` |
+| `Standard_q8_0_KV` (live Group-64 8-bit) | `1.94×` | `19/24` (`79.2%`) | `0` | — | `0.0613` |
+| `Standard_q4_0_KV` (live Group-64 4-bit) | `3.76×` | `13/24` (`54.2%`) | `-6` | — | `0.1587` |
+| **`All36L_G64_int5_Fold81_HH10 + rANS`** | **`5.38×`** | **`21/24` (`87.5%`)** | **`+2 OVER FP16`** | `4.592 / 4.537` | **`0.0708`** |
+| **`All36L_G64_int5_Fold81_HH5 + rANS`** | **`5.88×`** | **`21/24` (`87.5%`)** | **`+2 OVER FP16`** | `4.592 / 4.537` | `0.1161` |
+| **`All36L_G64_int4_Fold81_HH5 + rANS`** | **`7.10×`** | **`18/24` (`75.0%`)** | **`+5 OVER q4_0` @ `1.89×` smaller** | `3.510 / 3.457` | `0.1388` |
+
+```bash
+pip install -r benchmarks/requirements_kv_exp23.txt
+python benchmarks/exp23_kv_compression_repro.py --quick   # ~2 min on Apple Silicon
+```
+
+Full methodology, accounting disclosures (static `4.47 MB` $U_{\text{brain}}$, 4-table `rANS` headers, query-agnostic residual-error `HH5`/`HH10`), and honest negative results: [KV_COMPRESSION_EXP17_TO_23_REPORT.md](KV_COMPRESSION_EXP17_TO_23_REPORT.md).
+
+---
+
 ## What Actually Broke (And Why Standard Inference Fails at 4 GB)
 
 If you try to run a 35B-class sparse MoE model with long context (`64K–128K`) and local multimodal companions on a `4 GB VRAM / 16 GB RAM` machine using off-the-shelf defaults, four physical bottlenecks hit in order:

@@ -1,0 +1,99 @@
+{
+  "model": "mlx-community/Qwen2.5-3B-Instruct-4bit",
+  "n_tokens": 8184,
+  "n_facts_in_window": 24,
+  "calibration_s": 2.98,
+  "arms": [
+    {
+      "label": "FP16_Baseline (1.00x)",
+      "passed_norm": 19,
+      "passed_strict": 19,
+      "total": 24,
+      "pct_norm": 79.2,
+      "avg_entropy_nats": 0.0619,
+      "avg_top1_prob": 0.9752,
+      "avg_omega_breach_pct": 0.56,
+      "eval_s": 20.7,
+      "compression": {
+        "total_with_rans_x": 1.0
+      }
+    },
+    {
+      "label": "Standard_q8_0_KV (1.94x)",
+      "passed_norm": 19,
+      "passed_strict": 19,
+      "total": 24,
+      "pct_norm": 79.2,
+      "avg_entropy_nats": 0.0613,
+      "avg_top1_prob": 0.9756,
+      "avg_omega_breach_pct": 0.56,
+      "eval_s": 20.9,
+      "compression": {
+        "raw_mb": 301.69,
+        "comp_mb": 155.57,
+        "total_with_rans_x": 1.94,
+        "transform_ms": 332.2
+      }
+    },
+    {
+      "label": "Standard_q4_0_KV (3.76x)",
+      "passed_norm": 13,
+      "passed_strict": 13,
+      "total": 24,
+      "pct_norm": 54.2,
+      "avg_entropy_nats": 0.1587,
+      "avg_top1_prob": 0.9476,
+      "avg_omega_breach_pct": 3.68,
+      "eval_s": 21.4,
+      "compression": {
+        "raw_mb": 301.69,
+        "comp_mb": 80.14,
+        "total_with_rans_x": 3.76,
+        "transform_ms": 305.1
+      }
+    },
+    {
+      "label": "All36L_G64_int5_Fold81_HH5 (5.88x)",
+      "passed_norm": 21,
+      "passed_strict": 21,
+      "total": 24,
+      "pct_norm": 87.5,
+      "avg_entropy_nats": 0.1161,
+      "avg_top1_prob": 0.953,
+      "avg_omega_breach_pct": 2.3,
+      "eval_s": 21.0,
+      "compression": {
+        "raw_mb": 301.69,
+        "rans_mb": 51.28,
+        "static_ubrain_model_asset_mb": 4.47,
+        "total_with_rans_x": 5.88,
+        "sample_rans_K_bps": 4.592,
+        "sample_rans_V_bps": 4.537,
+        "rans_bit_exact": true,
+        "transform_ms": 2244.3
+      }
+    },
+    {
+      "label": "All36L_G64_int4_Fold81_HH5 (7.1x)",
+      "passed_norm": 18,
+      "passed_strict": 18,
+      "total": 24,
+      "pct_norm": 75.0,
+      "avg_entropy_nats": 0.1388,
+      "avg_top1_prob": 0.9439,
+      "avg_omega_breach_pct": 3.43,
+      "eval_s": 21.8,
+      "compression": {
+        "raw_mb": 301.69,
+        "rans_mb": 42.49,
+        "static_ubrain_model_asset_mb": 4.47,
+        "total_with_rans_x": 7.1,
+        "sample_rans_K_bps": 3.51,
+        "sample_rans_V_bps": 3.457,
+        "rans_bit_exact": true,
+        "transform_ms": 2095.2
+      }
+    }
+  ],
+  "total_elapsed_s": 136.8
+}
